@@ -1,0 +1,21 @@
+{
+  "AppName": "Hosts File Editor",
+  "EntryScript": "src\\Hosts-File-Editor.ps1",
+  "Icon": "assets\\Hosts-File-Editor.ico",
+  "Side": "Home",
+  "Description": "PowerShell/WPF tool for editing the Windows hosts file",
+  "RequireAdmin": false,
+  "Release": {
+    "Files": {
+      "Hosts-File-Editor.ps1": "src\\Hosts-File-Editor.ps1",
+      "New-HostsFileEditorShortcut.ps1": "src\\New-HostsFileEditorShortcut.ps1",
+      "Hosts File Editor.cmd": "release\\Hosts File Editor.cmd",
+      "assets\\Hosts-File-Editor.ico": "assets\\Hosts-File-Editor.ico",
+      "assets\\Hosts-File-Editor.png": "assets\\Hosts-File-Editor.png",
+      "README.md": "README.md",
+      "CHANGELOG.md": "CHANGELOG.md",
+      "LICENSE": "LICENSE"
+    },
+    "Shortcut": "New-HostsFileEditorShortcut.ps1"
+  }
+}

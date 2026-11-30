@@ -1,0 +1,18 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), with versions numbered
+`<major>.<minor>` and a two-digit minor (v1.00, v1.01 ... v1.10) to match the release folder names.
+
+## [Unreleased]
+
+## [1.00] - 2026-11-30
+First release.
+
+### Added
+- The hosts file as a list of entries: switch each on or off, find, add, edit and remove.
+- Block sites: paste sites or web addresses, each sent to 0.0.0.0 (with the www. version too).
+- Problems marked: addresses that aren't IP addresses, names that can't be site names, and names an earlier entry already uses.
+- As text: the whole file for editing by hand; notes and blank lines kept as they are.
+- Save with one Windows permission prompt, a backup kept first and the DNS cache cleared; a warning if something else changed the file.
+- Backups of the last 50 versions, Use this backup, and Windows' original file; light and dark looks, Help and an About box.
