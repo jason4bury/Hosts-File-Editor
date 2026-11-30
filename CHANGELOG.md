@@ -13,7 +13,7 @@ First release.
 - The hosts file as a list of entries: switch each on or off, find, add, edit and remove.
 - Block sites: paste sites or web addresses, each sent to 0.0.0.0 (with the www. version too).
 - Problems marked: addresses that aren't IP addresses, names that can't be site names, and names an earlier entry already uses.
-- Entries that look like a harmful program's work marked; Check entries pings devices on the network and compares sites with their real internet address.
+- Entries that look like a harmful program's work marked; Check entries pings devices on the network and compares sites with their real internet address, and finds entries for programs that are no longer installed.
 - As text: the whole file for editing by hand; notes and blank lines kept as they are.
 - Save with one Windows permission prompt, a backup kept first and the DNS cache cleared; a warning if something else changed the file.
 - Backups of the last 50 versions, Use this backup, and Windows' original file; light and dark looks, Help and an About box.

@@ -555,7 +555,8 @@ CHECK ENTRIES
 Check entries looks at whether each switched-on entry should still be there:
 - An address on your own network (192.168..., 10..., 172.16-31...) is pinged. "Answers on the network" (green) means the device is there; "No answer" (amber) means it's switched off, or the entry is left over from a device you no longer have.
 - A site on the internet is looked up the normal way, without the hosts file. "The internet says ..." (amber) means the site now lives somewhere else, so the entry may be out of date. "Same as the internet" means the entry does nothing new and could go.
-Blocks (0.0.0.0) aren't checked: they're meant to send a site nowhere.
+- An entry that belongs to a program is matched with Windows' list of installed programs. Programs often add entries (Docker adds its own names, and some block their makers' sites); a note above them such as "# Added by Docker Desktop" or a site such as adobe.com shows which program. "For Docker (installed)" (green) means it's still needed; "which isn't installed: still needed?" (amber) means the program has gone, so the entry is probably left over.
+Blocks (0.0.0.0) aren't pinged or looked up: they're meant to send a site nowhere. They are matched with programs, though.
 
 AS TEXT
 The As text tab shows the whole file, comments and all, for editing by hand. Lines starting with # are notes (or entries that are switched off). Changes made there show in the list when you go back to Entries, and the other way round.
@@ -1201,11 +1202,82 @@ STYLES
 #  Check entries: is each device on the network still there, and does each
 #  site still live at the address given? (In the background; the window stays usable.)
 # ---------------------------------------------------------------------------
+# Sites whose entries are usually put there by a program (blocks for licence checks, names for a program's own use).
+$script:KnownSoftware = [ordered]@{
+    'docker.internal' = 'Docker'; 'docker.com' = 'Docker'; 'adobe.com' = 'Adobe'; 'adobe.io' = 'Adobe'; 'adobelogin.com' = 'Adobe'; 'vmware.com' = 'VMware'
+    'autodesk.com' = 'Autodesk'; 'jetbrains.com' = 'JetBrains'; 'corel.com' = 'Corel'; 'sketchup.com' = 'SketchUp'; 'nero.com' = 'Nero'
+    'techsmith.com' = 'TechSmith'; 'macromedia.com' = 'Adobe'; 'spotify.com' = 'Spotify'; 'steampowered.com' = 'Steam'; 'ea.com' = 'EA'
+    'ubisoft.com' = 'Ubisoft'; 'parallels.com' = 'Parallels'; 'virtualbox.org' = 'VirtualBox'
+    'internetdownloadmanager.com' = 'Internet Download Manager'; 'tonec.com' = 'Internet Download Manager'; 'avid.com' = 'Avid'; 'native-instruments.com' = 'Native Instruments'
+    'cyberlink.com' = 'CyberLink'; 'wondershare.com' = 'Wondershare'; 'teamviewer.com' = 'TeamViewer'; 'anydesk.com' = 'AnyDesk'; 'kubernetes' = 'Docker'
+}
+
+function Get-InstalledSoftware {
+    <# Names and makers of installed programs, from Windows' list of programs (Apps > Installed apps). #>
+    $keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
+            'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
+    $list = New-Object Collections.Generic.List[string]
+    foreach ($k in $keys) {
+        foreach ($p in @(Get-ItemProperty -Path $k -ErrorAction SilentlyContinue)) {
+            if ($p.DisplayName) { $list.Add(("$($p.DisplayName) $($p.Publisher)").ToLowerInvariant()) }
+        }
+    }
+    return , $list
+}
+
+function Get-EntryOwner {
+    <# The program an entry is for, from a note above it ("# Added by Docker Desktop"), its own note, or a known site. #>
+    param([HfeCore.HostLine]$Line, [string]$Section)
+    foreach ($text in $Section, $Line.Comment) {
+        if ($text -and $text -match '(?i)(?:added|made|written|created) by\s+(.+?)\s*$') { return $Matches[1].Trim(' ', '.', '#') }
+    }
+    foreach ($n in $Line.NameList) {
+        foreach ($k in $script:KnownSoftware.Keys) { if ($n -eq $k -or $n.EndsWith(".$k") -or ($k -notmatch '\.' -and $n -match "(^|\.)$k(\.|$)")) { return $script:KnownSoftware[$k] } }
+    }
+    return $null
+}
+
+function Test-Installed([string]$Owner, $Installed) {
+    <# Is a program with this name installed? Matched on its first real word ("Docker Desktop" -> docker). #>
+    $word = @($Owner.ToLowerInvariant() -split '[^a-z0-9]+' | Where-Object { $_.Length -ge 2 -and $_ -notin 'the', 'inc', 'ltd', 'corp', 'software', 'desktop' })[0]
+    if (-not $word) { return $true }   # can't tell: don't claim it's gone
+    foreach ($s in $Installed) { if ($s -match "\b$([regex]::Escape($word))\b") { return $true } }
+    return $false
+}
+
+function Get-SoftwareChecks {
+    <# For each switched-on entry that belongs to a program: whether that program is still installed. #>
+    $installed = Get-InstalledSoftware
+    $result = @{}
+    $section = $null
+    foreach ($l in $script:Lines) {
+        if (-not $l.IsEntry) {
+            $raw = "$($l.Raw)".Trim()
+            if (-not $raw -or $raw -match '(?i)^#\s*end( of)?( section)?') { $section = $null }
+            elseif ($raw -match '(?i)(added|made|written|created) by\s') { $section = $raw.TrimStart('#').Trim() }
+            continue
+        }
+        if (-not $l.Enabled -or $l.ProblemTone -eq 'Bad') { continue }
+        $owner = Get-EntryOwner $l $section
+        if (-not $owner) { continue }
+        $result[$l] = [pscustomobject]@{ Owner = $owner; Installed = (Test-Installed $owner $installed) }
+    }
+    return $result
+}
+
+function Set-SoftwareCheck([HfeCore.HostLine]$Line, $Soft) {
+    if ($Soft.Installed) { $Line.CheckText = "For $($Soft.Owner) (installed)"; $Line.CheckBrush = Get-Brush 'Good' }
+    else { $Line.CheckText = "For $($Soft.Owner), which isn't installed: still needed?"; $Line.CheckBrush = Get-Brush 'Warn' }
+}
+
 function Start-EntryCheck {
     if ($script:CheckJob) { return }
-    $todo = @($script:Lines | Where-Object { $_.IsEntry -and $_.Enabled -and $_.ProblemTone -ne 'Bad' -and -not [HfeCore.Hosts]::IsBlock($_.Ip) })
     foreach ($l in $script:Lines) { if ($l.IsEntry) { $l.CheckText = ''; $l.CheckBrush = $null } }
-    if (-not $todo.Count) { Set-Status 'Nothing to check: only switched-on entries that send a name to an address (not blocks) can be checked.'; return }
+    # Programs first (quick): entries for a program that's gone are marked whatever the network says.
+    $script:SoftChecks = Get-SoftwareChecks
+    foreach ($l in @($script:SoftChecks.Keys)) { Set-SoftwareCheck $l $script:SoftChecks[$l] }
+    $todo = @($script:Lines | Where-Object { $_.IsEntry -and $_.Enabled -and $_.ProblemTone -ne 'Bad' -and -not [HfeCore.Hosts]::IsBlock($_.Ip) -and -not $script:SoftChecks.ContainsKey($_) })
+    if (-not $todo.Count) { Complete-EntryCheck @() @(); return }
     foreach ($l in $todo) { $l.CheckText = 'checking...'; $l.CheckBrush = Get-Brush 'Soft' }
     $items = @($todo | ForEach-Object { [pscustomobject]@{ Ip = $_.Ip; Name = $_.NameList[0]; Local = [HfeCore.Hosts]::IsLocal($_.Ip) } })
     $ps = [PowerShell]::Create()
@@ -1238,7 +1310,12 @@ function Update-EntryCheck {
     $script:UI.BtnCheck.IsEnabled = $true
     $results = @()
     try { $results = @($j.PS.EndInvoke($j.Async)) } catch { Write-AppLog "Check entries: $($_.Exception.Message)" } finally { $j.PS.Dispose() }
+    Complete-EntryCheck $j.Lines $results
+}
+
+function Complete-EntryCheck($Lines, $Results) {
     $gone = 0; $moved = 0; $fine = 0
+    $j = @{ Lines = @($Lines) }; $results = @($Results)
     for ($i = 0; $i -lt $j.Lines.Count; $i++) {
         $l = $j.Lines[$i]; $r = if ($i -lt $results.Count) { $results[$i] } else { $null }
         if (-not $r) { $l.CheckText = ''; continue }
@@ -1254,6 +1331,8 @@ function Update-EntryCheck {
         }
     }
     $parts = @()
+    $noSoft = @($script:SoftChecks.Values | Where-Object { -not $_.Installed }).Count
+    if ($noSoft) { $parts += "$noSoft entr$(if ($noSoft -eq 1) { 'y is' } else { 'ies are' }) for programs that aren't installed" }
     if ($gone) { $parts += "$gone device$(if ($gone -ne 1) { 's' }) didn't answer" }
     if ($moved) { $parts += "$moved site$(if ($moved -ne 1) { 's' }) sent somewhere other than the internet's address" }
     Set-Status $(if ($parts.Count) { 'Checked: ' + ($parts -join ', ') + '. Remove or untick any that shouldn''t be there.' } else { 'Checked: nothing looks out of date.' }) $(if ($parts.Count) { 'Warn' } else { 'Good' })

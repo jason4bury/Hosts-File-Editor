@@ -17,7 +17,7 @@ Hosts File Editor is a PowerShell/WPF tool that shows the Windows hosts file as 
 - **Block sites...**: paste a list of sites or whole web addresses; each is sent to `0.0.0.0`, with the `www.` version too if you like. Sites already blocked aren't added twice.
 - **Problems marked**: addresses that aren't IP addresses and names that can't be site names in red; a name that an earlier entry already sends somewhere (so the later one does nothing) in amber.
 - **Entries that shouldn't be there**: a well-known site (Google, Microsoft, PayPal ...) sent somewhere other than its own address, or Windows Update or a security company's site blocked, is marked: that's how harmful programs use the hosts file.
-- **Check entries**: pings each device on your network (is it still there?) and asks the internet where each site really lives (is the entry out of date?).
+- **Check entries**: pings each device on your network (is it still there?) asks the internet where each site really lives (is the entry out of date?) and matches entries left by programs (Docker, Adobe ...) with the programs still installed.
 - **As text**: the whole file, notes and all, for editing by hand. Edits there show in the list and the other way round.
 - **Safe saving**: nothing changes until you press **Save**. Windows asks for permission once, a backup of the file as it was is kept first, and the DNS cache is cleared so the change is used straight away. It warns if something else changed the file in the meantime.
 - **Backups**: the last 50 versions, each viewable, and **Use this backup** to put one back. **Windows' original** puts back the file a new Windows starts with.
