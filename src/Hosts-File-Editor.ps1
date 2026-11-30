@@ -552,7 +552,7 @@ Entries that Windows can't use are marked in red: an address that isn't an IP ad
 Also marked in amber: entries that look like a harmful program's work. Those send a well-known site (Google, Microsoft, PayPal, a bank-style site and so on) to an address other than its own, which is how fake copies of sites are made, or block Windows Update or a security company's site, so the PC can't get updates or help. If you didn't add one of those, remove it, and run a virus scan.
 
 CHECK ENTRIES
-Check entries looks at whether each switched-on entry should still be there:
+Check entries looks at whether each switched-on entry should still be there. A bar shows how far it has got, results appear beside each entry as they come in, and Stop ends it early:
 - An address on your own network (192.168..., 10..., 172.16-31...) is pinged. "Answers on the network" (green) means the device is there; "No answer" (amber) means it's switched off, or the entry is left over from a device you no longer have.
 - A site on the internet is looked up the normal way, without the hosts file. "The internet says ..." (amber) means the site now lives somewhere else, so the entry may be out of date. "Same as the internet" means the entry does nothing new and could go.
 - An entry that belongs to a program is matched with Windows' list of installed programs. Programs often add entries (Docker adds its own names, and some block their makers' sites); a note above them such as "# Added by Docker Desktop" or a site such as adobe.com shows which program. "For Docker (installed)" (green) means it's still needed; "which isn't installed: still needed?" (amber) means the program has gone, so the entry is probably left over.
@@ -1280,11 +1280,14 @@ function Start-EntryCheck {
     if (-not $todo.Count) { Complete-EntryCheck @() @(); return }
     foreach ($l in $todo) { $l.CheckText = 'checking...'; $l.CheckBrush = Get-Brush 'Soft' }
     $items = @($todo | ForEach-Object { [pscustomobject]@{ Ip = $_.Ip; Name = $_.NameList[0]; Local = [HfeCore.Hosts]::IsLocal($_.Ip) } })
+    # The check runs in the background and hands each result over as it goes, for the progress bar.
+    $sync = [hashtable]::Synchronized(@{ Current = ''; Results = [Collections.ArrayList]::Synchronized((New-Object Collections.ArrayList)) })
     $ps = [PowerShell]::Create()
     [void]$ps.AddScript({
-        param($Items)
+        param($Items, $Sync)
         foreach ($it in $Items) {
-            if ($it.Local) {
+            $Sync.Current = $it.Name
+            $r = if ($it.Local) {
                 $ok = $false
                 try { $ping = New-Object Net.NetworkInformation.Ping; foreach ($try in 1..2) { if ($ping.Send($it.Ip, 900).Status -eq 'Success') { $ok = $true; break } } } catch { $ok = $false }
                 [pscustomobject]@{ Ip = $it.Ip; Kind = 'Local'; Ok = $ok; Real = '' }
@@ -1294,48 +1297,76 @@ function Start-EntryCheck {
                 try { $real = @(Resolve-DnsName -Name $it.Name -Type $(if ($it.Ip.Contains('.')) { 'A' } else { 'AAAA' }) -DnsOnly -NoHostsFile -QuickTimeout -ErrorAction Stop | Where-Object { $_.IPAddress } | ForEach-Object { $_.IPAddress }) } catch { $real = @() }
                 [pscustomobject]@{ Ip = $it.Ip; Kind = 'Internet'; Ok = ($real -contains $it.Ip); Real = ($real | Select-Object -First 2) -join ', ' }
             }
+            [void]$Sync.Results.Add($r)
         }
-    }).AddArgument($items)
-    $script:CheckJob = @{ PS = $ps; Async = $ps.BeginInvoke(); Lines = $todo }
-    $script:UI.BtnCheck.IsEnabled = $false
-    Set-Status "Checking $($todo.Count) entr$(if ($todo.Count -eq 1) { 'y' } else { 'ies' })..."
+    }).AddArgument($items).AddArgument($sync)
+    $script:CheckJob = @{ PS = $ps; Async = $ps.BeginInvoke(); Lines = $todo; Sync = $sync; Shown = 0 }
+    $ui = $script:UI
+    $ui.BtnCheck.IsEnabled = $false
+    $ui.CheckBar.Maximum = $todo.Count; $ui.CheckBar.Value = 0
+    $ui.CheckLabel.Text = "Checking $($todo.Count) entr$(if ($todo.Count -eq 1) { 'y' } else { 'ies' })..."
+    $ui.CheckPanel.Visibility = 'Visible'
+    Set-Status 'Checking: results appear beside each entry as they come in.'
     $script:CheckTimer.Start()
 }
 
 function Update-EntryCheck {
+    <# Puts in the results that have come in, moves the progress bar on, and finishes when all are done. #>
     $j = $script:CheckJob
-    if (-not $j -or -not $j.Async.IsCompleted) { return }
+    if (-not $j) { return }
+    $ui = $script:UI
+    $got = $j.Sync.Results.Count
+    while ($j.Shown -lt $got) { Set-NetCheck $j.Lines[$j.Shown] $j.Sync.Results[$j.Shown]; $j.Shown++ }
+    $ui.CheckBar.Value = $got
+    if ($got -lt $j.Lines.Count) { $ui.CheckLabel.Text = "Checking $($got + 1) of $($j.Lines.Count): $($j.Sync.Current)" }
+    if (-not $j.Async.IsCompleted) { return }
     $script:CheckTimer.Stop()
     $script:CheckJob = $null
-    $script:UI.BtnCheck.IsEnabled = $true
-    $results = @()
-    try { $results = @($j.PS.EndInvoke($j.Async)) } catch { Write-AppLog "Check entries: $($_.Exception.Message)" } finally { $j.PS.Dispose() }
-    Complete-EntryCheck $j.Lines $results
+    $ui.BtnCheck.IsEnabled = $true
+    $ui.CheckPanel.Visibility = 'Collapsed'
+    try { [void]$j.PS.EndInvoke($j.Async) } catch { if (-not $j.Stopped) { Write-AppLog "Check entries: $($_.Exception.Message)" } } finally { $j.PS.Dispose() }
+    Complete-EntryCheck $j.Lines @($j.Sync.Results) ([bool]$j.Stopped)
 }
 
-function Complete-EntryCheck($Lines, $Results) {
-    $gone = 0; $moved = 0; $fine = 0
-    $j = @{ Lines = @($Lines) }; $results = @($Results)
-    for ($i = 0; $i -lt $j.Lines.Count; $i++) {
-        $l = $j.Lines[$i]; $r = if ($i -lt $results.Count) { $results[$i] } else { $null }
-        if (-not $r) { $l.CheckText = ''; continue }
-        if ($r.Kind -eq 'Local') {
-            if ($r.Ok) { $l.CheckText = 'Answers on the network'; $l.CheckBrush = Get-Brush 'Good'; $fine++ }
-            else { $l.CheckText = 'No answer: switched off, or no longer there?'; $l.CheckBrush = Get-Brush 'Warn'; $gone++ }
-        } elseif (-not $r.Real) {
-            $l.CheckText = 'Not known on the internet (fine for your own names)'; $l.CheckBrush = Get-Brush 'Soft'; $fine++
-        } elseif ($r.Ok) {
-            $l.CheckText = 'Same as the internet: not needed?'; $l.CheckBrush = Get-Brush 'Soft'; $fine++
-        } else {
-            $l.CheckText = "The internet says $($r.Real)"; $l.CheckBrush = Get-Brush 'Warn'; $moved++
-        }
+function Stop-EntryCheck {
+    $j = $script:CheckJob
+    if (-not $j) { return }
+    $j.Stopped = $true
+    $script:UI.CheckLabel.Text = 'Stopping...'
+    try { [void]$j.PS.BeginStop($null, $null) } catch { Write-Verbose 'already stopped' }
+}
+
+function Set-NetCheck([HfeCore.HostLine]$Line, $Result) {
+    if ($Result.Kind -eq 'Local') {
+        if ($Result.Ok) { $Line.CheckText = 'Answers on the network'; $Line.CheckBrush = Get-Brush 'Good' }
+        else { $Line.CheckText = 'No answer: switched off, or no longer there?'; $Line.CheckBrush = Get-Brush 'Warn' }
+    } elseif (-not $Result.Real) {
+        $Line.CheckText = 'Not known on the internet (fine for your own names)'; $Line.CheckBrush = Get-Brush 'Soft'
+    } elseif ($Result.Ok) {
+        $Line.CheckText = 'Same as the internet: not needed?'; $Line.CheckBrush = Get-Brush 'Soft'
+    } else {
+        $Line.CheckText = "The internet says $($Result.Real)"; $Line.CheckBrush = Get-Brush 'Warn'
+    }
+}
+
+function Complete-EntryCheck($Lines, $Results, [bool]$Stopped) {
+    $gone = 0; $moved = 0
+    $Lines = @($Lines); $Results = @($Results)
+    for ($i = 0; $i -lt $Lines.Count; $i++) {
+        $l = $Lines[$i]
+        if ($i -ge $Results.Count) { $l.CheckText = ''; continue }   # not reached before Stop
+        $r = $Results[$i]
+        Set-NetCheck $l $r
+        if ($r.Kind -eq 'Local' -and -not $r.Ok) { $gone++ }
+        elseif ($r.Kind -ne 'Local' -and $r.Real -and -not $r.Ok) { $moved++ }
     }
     $parts = @()
     $noSoft = @($script:SoftChecks.Values | Where-Object { -not $_.Installed }).Count
     if ($noSoft) { $parts += "$noSoft entr$(if ($noSoft -eq 1) { 'y is' } else { 'ies are' }) for programs that aren't installed" }
     if ($gone) { $parts += "$gone device$(if ($gone -ne 1) { 's' }) didn't answer" }
     if ($moved) { $parts += "$moved site$(if ($moved -ne 1) { 's' }) sent somewhere other than the internet's address" }
-    Set-Status $(if ($parts.Count) { 'Checked: ' + ($parts -join ', ') + '. Remove or untick any that shouldn''t be there.' } else { 'Checked: nothing looks out of date.' }) $(if ($parts.Count) { 'Warn' } else { 'Good' })
+    $head = if ($Stopped) { "Stopped after $($Results.Count) of $($Lines.Count)" } else { 'Checked' }
+    Set-Status $(if ($parts.Count) { "$($head): " + ($parts -join ', ') + '. Remove or untick any that shouldn''t be there.' } else { "$($head): nothing looks out of date." }) $(if ($parts.Count) { 'Warn' } else { 'Good' })
 }
 #endregion CHECKING
 
@@ -1463,6 +1494,15 @@ STYLES
           </Grid>
         </DockPanel>
         <TextBlock x:Name="TxtSummary" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="2,0,0,8"/>
+        <Border x:Name="CheckPanel" DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="14,10" Margin="0,0,0,10" Visibility="Collapsed">
+          <DockPanel>
+            <Button x:Name="BtnStopCheck" DockPanel.Dock="Right" Content="Stop" Style="{StaticResource Small}" Margin="14,0,0,0" VerticalAlignment="Center"/>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock x:Name="CheckLabel" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+              <ProgressBar x:Name="CheckBar" Height="8" Margin="0,8,0,0" Foreground="{Accent}" Background="{Band}" BorderThickness="0"/>
+            </StackPanel>
+          </DockPanel>
+        </Border>
         <Border Style="{StaticResource Card}" Padding="6">
           <Grid>
             <TextBlock x:Name="TxtNoEntries" Text="No entries yet. Add entry or Block sites... makes one." Foreground="{Soft}" Margin="10,8" Visibility="Collapsed"/>
@@ -1589,7 +1629,7 @@ try {
     if ($icon) { $window.Icon = $icon }
     $ui = @{}
     foreach ($n in 'ImgLogo', 'TxtPath', 'TxtSaved', 'BtnUndo', 'BtnSave', 'TabEntries', 'TabText', 'TabBackups', 'BtnLook', 'BtnHelp', 'BtnAbout', 'TxtStatus', 'Progress',
-                   'PageEntries', 'BtnAdd', 'BtnBlock', 'BtnEdit', 'BtnRemove', 'BtnCheck', 'BtnReload', 'TxtFind', 'TxtFindHint', 'TxtSummary', 'TxtNoEntries', 'LstEntries',
+                   'PageEntries', 'BtnAdd', 'BtnBlock', 'BtnEdit', 'BtnRemove', 'BtnCheck', 'BtnReload', 'CheckPanel', 'CheckLabel', 'CheckBar', 'BtnStopCheck', 'TxtFind', 'TxtFindHint', 'TxtSummary', 'TxtNoEntries', 'LstEntries',
                    'PageText', 'TxtRaw', 'PageBackups', 'BtnOriginal', 'BtnBackupFolder', 'BtnDeleteBackup', 'TxtNoBackups', 'LstBackups', 'BtnUseBackup', 'TxtBackup') { $ui[$n] = $window.FindName($n) }
     $script:UI = $ui
     $ui.ImgLogo.Source = Get-AssetImage 'Hosts-File-Editor.png'
@@ -1639,6 +1679,7 @@ try {
     $ui.BtnEdit.Add_Click({ Invoke-Safely { if ($ui.LstEntries.SelectedItem) { Show-EntryEditor $ui.LstEntries.SelectedItem } } })
     $ui.BtnRemove.Add_Click({ Invoke-Safely { Remove-Entries } })
     $ui.BtnCheck.Add_Click({ Invoke-Safely { Start-EntryCheck } })
+    $ui.BtnStopCheck.Add_Click({ Stop-EntryCheck })
     $ui.BtnReload.Add_Click({ Invoke-Safely { if ($script:Dirty) { Undo-Changes } else { Read-HostsFile; Set-Status 'The hosts file was read again.' } } })
     $ui.LstEntries.Add_SelectionChanged({ Update-State })
     $ui.LstEntries.Add_MouseDoubleClick({ param($s, $e)
