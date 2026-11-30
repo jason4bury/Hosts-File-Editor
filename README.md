@@ -68,8 +68,8 @@ Some security programs (Windows Security among them) won't let the hosts file se
 
 **Where settings live:** everything Hosts File Editor stores is in `%APPDATA%\Hosts File Editor\`. It stays on your PC and is never inside the repo or the `Builds\` folder, so rebuilding or updating can't touch it.
 
-- `Backups\`: the hosts file as it was before each save (the newest 50).
-- `settings.json`: the look.
+- `Backups\`: the hosts file as it was before each save (the newest 50), unless you choose another folder with **Change...** on the Backups tab. Another drive, a NAS or a USB stick is best, so the backups survive a fresh Windows.
+- `settings.json`: the look and the backups folder.
 - `Hosts File Editor.log`: what was saved, and anything that went wrong.
 
 To try it out on a copy instead of the real file, set the environment variable `HOSTS_FILE_EDITOR_PATH` to another file before starting it.

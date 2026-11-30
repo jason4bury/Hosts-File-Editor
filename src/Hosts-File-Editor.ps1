@@ -101,6 +101,7 @@ function Get-AppSetting {
     <# Settings from settings.json in the data folder, with the defaults for anything unset. #>
     $s = [ordered]@{
         Look = 'Light'
+        BackupFolder = ''        # where backups go (the data folder's Backups until chosen)
     }
     if (Test-Path -LiteralPath $script:SettingsPath) {
         try {
@@ -568,6 +569,7 @@ Some security programs (Windows Security among them) don't let the hosts file se
 
 BACKUPS
 Every save keeps the file as it was before. Pick a backup to see it; Use this backup puts it in the editor, and Save makes it the hosts file again. Windows' original puts in the short file a new Windows starts with. The last 50 backups are kept.
+Backups are kept on this PC at first. Change... (under Backups) moves them somewhere that survives a fresh Windows, such as another drive, a NAS or a USB stick; it offers to move the backups already kept too. If that folder can't be reached when you save (a NAS that's off), the backup is kept on this PC instead and you're told.
 
 LOOK
 The Look button switches between Light, Dark and the same as Windows, from the next start.
@@ -842,7 +844,8 @@ public static class Hosts {
 # ---------------------------------------------------------------------------
 # HOSTS_FILE_EDITOR_PATH points the app at another file (for trying it out safely).
 $script:HostsPath = if ($env:HOSTS_FILE_EDITOR_PATH) { $env:HOSTS_FILE_EDITOR_PATH } else { Join-Path $env:SystemRoot 'System32\drivers\etc\hosts' }
-$script:BackupDir = Join-Path $script:DataDir 'Backups'
+$script:DefaultBackupDir = Join-Path $script:DataDir 'Backups'
+$script:BackupDir = if ($script:Settings.BackupFolder) { $script:Settings.BackupFolder } else { $script:DefaultBackupDir }
 $script:Lines = New-Object 'System.Collections.ObjectModel.ObservableCollection[HfeCore.HostLine]'
 $script:DiskText = ''
 $script:NewLine = "`r`n"
@@ -913,9 +916,20 @@ function Update-State {
 function Save-Backup {
     <# Keeps a copy of the hosts file as it is now. Returns its path, or $null when there's no file. #>
     if (-not (Test-Path -LiteralPath $script:HostsPath)) { return $null }
-    New-Item -ItemType Directory -Path $script:BackupDir -Force | Out-Null
-    $path = Join-Path $script:BackupDir ("hosts {0}.txt" -f (Get-Date).ToString('yyyy-MM-dd HH.mm.ss'))
-    Copy-Item -LiteralPath $script:HostsPath -Destination $path -Force
+    $name = "hosts {0}.txt" -f (Get-Date).ToString('yyyy-MM-dd HH.mm.ss')
+    try {
+        New-Item -ItemType Directory -Path $script:BackupDir -Force -ErrorAction Stop | Out-Null
+        $path = Join-Path $script:BackupDir $name
+        Copy-Item -LiteralPath $script:HostsPath -Destination $path -Force -ErrorAction Stop
+    } catch {
+        # The chosen folder can't be reached (a NAS that's off, a USB stick that's out): kept on this PC instead, for now.
+        Write-AppLog "Backup folder $script:BackupDir couldn't be used: $($_.Exception.Message)"
+        New-Item -ItemType Directory -Path $script:DefaultBackupDir -Force | Out-Null
+        $path = Join-Path $script:DefaultBackupDir $name
+        Copy-Item -LiteralPath $script:HostsPath -Destination $path -Force
+        [void](Show-AppMessage "The backups folder $script:BackupDir can't be reached, so this backup was kept on this PC instead:`n`n$script:DefaultBackupDir")
+        return $path
+    }
     # Only the newest 50 are kept.
     Get-ChildItem -LiteralPath $script:BackupDir -Filter 'hosts *.txt' | Sort-Object Name -Descending | Select-Object -Skip 50 |
         ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue }
@@ -1383,6 +1397,9 @@ function Show-Backups {
             $items += [pscustomobject]@{ Name = $when.ToString('dddd d MMMM yyyy, HH:mm'); Info = "$n entr$(if ($n -eq 1) { 'y' } else { 'ies' })  ·  as it was before saving"; Path = $f.FullName; Text = $text }
         }
     }
+    $ui.TxtBackupDir.Text = $script:BackupDir
+    $ui.TxtBackupDir.ToolTip = $script:BackupDir
+    $ui.TxtNoBackups.Text = if (Test-Path -LiteralPath $script:BackupDir) { 'No backups yet. One is kept each time you save.' } else { "No backups here yet. One is kept in this folder each time you save.$(if ($script:Settings.BackupFolder) { ' (If it''s on a NAS or USB stick, check it''s switched on or plugged in.)' })" }
     $ui.LstBackups.ItemsSource = $items
     $ui.TxtNoBackups.Visibility = if ($items.Count) { 'Collapsed' } else { 'Visible' }
     if ($items.Count) { $ui.LstBackups.SelectedIndex = 0 } else { Show-Backup $null }
@@ -1410,6 +1427,31 @@ function Remove-BackupFile {
     [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($b.Path, 'OnlyErrorDialogs', 'SendToRecycleBin')
     Show-Backups
     Set-Status 'Backup sent to the Recycle Bin.'
+}
+function Set-BackupFolder {
+    <# Chooses where backups are kept, and offers to move the ones already kept there. #>
+    $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
+    $dlg.Description = 'Choose where to keep backups of the hosts file. Somewhere that survives a fresh Windows is best: another drive, a NAS or a USB stick.'
+    $dlg.ShowNewFolderButton = $true
+    if (Test-Path -LiteralPath $script:BackupDir) { $dlg.SelectedPath = $script:BackupDir }
+    if ($dlg.ShowDialog() -ne 'OK') { return }
+    $new = $dlg.SelectedPath
+    if ($new -eq $script:BackupDir) { return }
+    $old = @()
+    if (Test-Path -LiteralPath $script:BackupDir) { $old = @(Get-ChildItem -LiteralPath $script:BackupDir -Filter 'hosts *.txt' -ErrorAction SilentlyContinue) }
+    $moved = 0
+    if ($old.Count -and (Show-AppMessage "Move the $($old.Count) backup$(if ($old.Count -ne 1) { 's' }) already kept to the new folder?`n`n$new" 'Backups folder' 'Move them' 'Leave them')) {
+        foreach ($f in $old) {
+            try { Move-Item -LiteralPath $f.FullName -Destination (Join-Path $new $f.Name) -Force -ErrorAction Stop; $moved++ }
+            catch { Write-AppLog "Couldn't move $($f.Name): $($_.Exception.Message)" }
+        }
+    }
+    $script:BackupDir = $new
+    $script:Settings.BackupFolder = if ($new -eq $script:DefaultBackupDir) { '' } else { $new }
+    Save-AppSetting
+    Write-AppLog "Backups folder is now $new ($moved moved)"
+    Show-Backups
+    Set-Status ("Backups are kept in $new from now on." + $(if ($moved) { " $moved moved there." } else { '' })) 'Good'
 }
 #endregion BACKUPS
 
@@ -1549,7 +1591,11 @@ STYLES
         <Border Style="{StaticResource Card}">
           <DockPanel Margin="12">
             <TextBlock DockPanel.Dock="Top" Text="Backups" Style="{StaticResource Head}" Margin="4,2,0,2"/>
-            <TextBlock DockPanel.Dock="Top" Text="The hosts file as it was before each save." Foreground="{Soft}" FontSize="12" TextWrapping="Wrap" Margin="4,0,0,10"/>
+            <TextBlock DockPanel.Dock="Top" Text="The hosts file as it was before each save." Foreground="{Soft}" FontSize="12" TextWrapping="Wrap" Margin="4,0,0,6"/>
+            <DockPanel DockPanel.Dock="Top" Margin="4,0,0,10">
+              <Button x:Name="BtnChangeBackupDir" DockPanel.Dock="Right" Content="Change..." Style="{StaticResource Small}" Margin="8,0,0,0" ToolTip="Keep backups somewhere that survives a fresh Windows, such as another drive or a NAS"/>
+              <TextBlock x:Name="TxtBackupDir" Foreground="{Soft}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+            </DockPanel>
             <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
               <Button x:Name="BtnOriginal" Content="Windows' original" Style="{StaticResource Small}" Margin="0,0,6,6" ToolTip="The short hosts file a new Windows starts with"/>
               <Button x:Name="BtnBackupFolder" Content="Open folder" Style="{StaticResource Small}" Margin="0,0,6,6"/>
@@ -1630,7 +1676,7 @@ try {
     $ui = @{}
     foreach ($n in 'ImgLogo', 'TxtPath', 'TxtSaved', 'BtnUndo', 'BtnSave', 'TabEntries', 'TabText', 'TabBackups', 'BtnLook', 'BtnHelp', 'BtnAbout', 'TxtStatus', 'Progress',
                    'PageEntries', 'BtnAdd', 'BtnBlock', 'BtnEdit', 'BtnRemove', 'BtnCheck', 'BtnReload', 'CheckPanel', 'CheckLabel', 'CheckBar', 'BtnStopCheck', 'TxtFind', 'TxtFindHint', 'TxtSummary', 'TxtNoEntries', 'LstEntries',
-                   'PageText', 'TxtRaw', 'PageBackups', 'BtnOriginal', 'BtnBackupFolder', 'BtnDeleteBackup', 'TxtNoBackups', 'LstBackups', 'BtnUseBackup', 'TxtBackup') { $ui[$n] = $window.FindName($n) }
+                   'PageText', 'TxtRaw', 'PageBackups', 'BtnOriginal', 'BtnBackupFolder', 'BtnChangeBackupDir', 'TxtBackupDir', 'BtnDeleteBackup', 'TxtNoBackups', 'LstBackups', 'BtnUseBackup', 'TxtBackup') { $ui[$n] = $window.FindName($n) }
     $script:UI = $ui
     $ui.ImgLogo.Source = Get-AssetImage 'Hosts-File-Editor.png'
     $ui.TxtPath.Text = $script:HostsPath
@@ -1695,6 +1741,7 @@ try {
     $ui.BtnOriginal.Add_Click({ Invoke-Safely { if (Show-AppMessage "Put Windows' original hosts file in the editor? It has no entries, only Microsoft's notes. Nothing changes until you press Save." "Windows' original" 'Put it in' 'Cancel') { Use-Text ([HfeCore.Hosts]::WindowsOriginal($script:NewLine)) "Windows' original hosts file" } } })
     $ui.BtnBackupFolder.Add_Click({ New-Item -ItemType Directory -Path $script:BackupDir -Force | Out-Null; Start-Process -FilePath 'explorer.exe' -ArgumentList "`"$script:BackupDir`"" })
     $ui.BtnDeleteBackup.Add_Click({ Invoke-Safely { Remove-BackupFile } })
+    $ui.BtnChangeBackupDir.Add_Click({ Invoke-Safely { Set-BackupFolder } })
 
     # Back to the window after changing the file somewhere else: read it again (unless there are changes here).
     $window.Add_Activated({

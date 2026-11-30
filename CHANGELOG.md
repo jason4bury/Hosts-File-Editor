@@ -16,4 +16,4 @@ First release.
 - Entries that look like a harmful program's work marked; Check entries pings devices on the network and compares sites with their real internet address, and finds entries for programs that are no longer installed.
 - As text: the whole file for editing by hand; notes and blank lines kept as they are.
 - Save with one Windows permission prompt, a backup kept first and the DNS cache cleared; a warning if something else changed the file.
-- Backups of the last 50 versions, Use this backup, and Windows' original file; light and dark looks, Help and an About box.
+- Backups of the last 50 versions, in a folder you can choose (another drive or a NAS survives a fresh Windows), Use this backup, and Windows' original file; light and dark looks, Help and an About box.
