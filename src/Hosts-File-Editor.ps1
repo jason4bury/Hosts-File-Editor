@@ -549,6 +549,13 @@ Block sites... adds several sites at once, each sent to 0.0.0.0 so it can't load
 
 PROBLEMS
 Entries that Windows can't use are marked in red: an address that isn't an IP address, or a name with spaces or other characters a site name can't have. A name that's on two entries that are both switched on is marked in amber: Windows uses the first one, so the other does nothing.
+Also marked in amber: entries that look like a harmful program's work. Those send a well-known site (Google, Microsoft, PayPal, a bank-style site and so on) to an address other than its own, which is how fake copies of sites are made, or block Windows Update or a security company's site, so the PC can't get updates or help. If you didn't add one of those, remove it, and run a virus scan.
+
+CHECK ENTRIES
+Check entries looks at whether each switched-on entry should still be there:
+- An address on your own network (192.168..., 10..., 172.16-31...) is pinged. "Answers on the network" (green) means the device is there; "No answer" (amber) means it's switched off, or the entry is left over from a device you no longer have.
+- A site on the internet is looked up the normal way, without the hosts file. "The internet says ..." (amber) means the site now lives somewhere else, so the entry may be out of date. "Same as the internet" means the entry does nothing new and could go.
+Blocks (0.0.0.0) aren't checked: they're meant to send a site nowhere.
 
 AS TEXT
 The As text tab shows the whole file, comments and all, for editing by hand. Lines starting with # are notes (or entries that are switched off). Changes made there show in the list when you go back to Entries, and the other way round.
@@ -626,9 +633,13 @@ public class HostLine : INotifyPropertyChanged {
     public string Comment { get { return comment ?? ""; } set { comment = (value ?? "").Trim(); Changed = true; Raise("Comment"); Raise("HasComment"); } }
     public bool HasComment { get { return !string.IsNullOrEmpty(comment); } }
     public string Problem { get { return problem ?? ""; } set { problem = value; Raise("Problem"); } }
-    /// <summary>"Bad", "Warn" or null: the app turns it into a colour.</summary>
+    /// <summary>"Bad" (unusable), "Warn" (does nothing), "Odd" (looks like a harmful program's work) or null.</summary>
     public string ProblemTone { get; set; }
     public object ProblemBrush { get { return problemBrush; } set { problemBrush = value; Raise("ProblemBrush"); } }
+    string checkText; object checkBrush;
+    /// <summary>What Check entries found (the device answered, the internet's address ...).</summary>
+    public string CheckText { get { return checkText ?? ""; } set { checkText = value; Raise("CheckText"); } }
+    public object CheckBrush { get { return checkBrush; } set { checkBrush = value; Raise("CheckBrush"); } }
 
     public string[] NameList { get { return Names.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries); } }
 
@@ -710,7 +721,44 @@ public static class Hosts {
         return string.Join(newLine, lines.Select(l => l.Text));
     }
 
-    /// <summary>Marks what Windows can't use (Bad) and names already sent somewhere by an earlier entry (Warn).</summary>
+    // Sites that harmful programs like to send elsewhere (to a fake copy) or block (so updates and security help can't arrive).
+    static readonly string[] Updates = { "windowsupdate.com", "update.microsoft.com", "windowsupdate.microsoft.com", "download.microsoft.com",
+        "eset.com", "avast.com", "avg.com", "norton.com", "mcafee.com", "kaspersky.com", "malwarebytes.com", "bitdefender.com", "sophos.com",
+        "trendmicro.com", "f-secure.com", "virustotal.com", "wdcp.microsoft.com", "smartscreen.microsoft.com" };
+    static readonly string[] WellKnown = { "google.com", "google.co.uk", "googleapis.com", "gstatic.com", "youtube.com", "microsoft.com", "live.com",
+        "microsoftonline.com", "office.com", "outlook.com", "bing.com", "apple.com", "icloud.com", "facebook.com", "instagram.com", "whatsapp.com",
+        "amazon.com", "amazon.co.uk", "paypal.com", "ebay.com", "ebay.co.uk", "netflix.com", "twitter.com", "x.com", "github.com", "dropbox.com",
+        "yahoo.com", "steampowered.com", "steamcommunity.com", "discord.com", "openai.com", "anthropic.com", "claude.ai" };
+
+    static string Match(string name, string[] list) {
+        foreach (string d in list) if (name.Equals(d, StringComparison.OrdinalIgnoreCase) || name.EndsWith("." + d, StringComparison.OrdinalIgnoreCase)) return d;
+        return null;
+    }
+
+    public static bool IsBlock(string ip) { return ip == "0.0.0.0" || ip == "127.0.0.1" || ip == "::" || ip == "::1" || ip.StartsWith("127."); }
+
+    /// <summary>Why an entry looks like something a harmful program would add, or null.</summary>
+    public static string Suspicious(string ip, string[] names) {
+        bool block = IsBlock(ip);
+        foreach (string n in names) {
+            string u = Match(n, Updates);
+            if (u != null) return block ? "Blocks " + n + ": updates or security help can't reach this PC" : "Sends " + n + " somewhere else: check you added it";
+            if (!block && Match(n, WellKnown) != null) return "Sends " + n + " somewhere else, not to its real address: check you added it";
+        }
+        return null;
+    }
+
+    /// <summary>A home-network address (where a device should answer a ping).</summary>
+    public static bool IsLocal(string ip) {
+        IPAddress a;
+        if (!IPAddress.TryParse(ip ?? "", out a)) return false;
+        byte[] b = a.GetAddressBytes();
+        if (b.Length == 4) return b[0] == 10 || (b[0] == 192 && b[1] == 168) || (b[0] == 172 && b[1] >= 16 && b[1] <= 31) || (b[0] == 169 && b[1] == 254);
+        return a.IsIPv6LinkLocal || a.IsIPv6SiteLocal || (b[0] & 0xFE) == 0xFC;
+    }
+
+    /// <summary>Marks what Windows can't use (Bad), names already sent somewhere by an earlier entry, and entries that
+    /// look like a harmful program's work (Warn).</summary>
     public static int Check(IList<HostLine> lines) {
         Dictionary<string, int> first = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         int bad = 0;
@@ -729,6 +777,10 @@ public static class Hosts {
                     int at;
                     if (first.TryGetValue(n, out at)) { p = n + " is also on line " + at + " (that one is used)"; tone = "Warn"; break; }
                 }
+            }
+            if (p == null && l.Enabled) {
+                string why = Suspicious(l.Ip, names);
+                if (why != null) { p = why; tone = "Odd"; }
             }
             if (l.Enabled && tone != "Bad") foreach (string n in names) if (!first.ContainsKey(n)) first[n] = l.Number;
             if (tone == "Bad") bad++;
@@ -826,7 +878,7 @@ function Get-CurrentText {
 function Update-Checks {
     [HfeCore.Hosts]::Number($script:Lines)
     [void][HfeCore.Hosts]::Check($script:Lines)
-    foreach ($l in $script:Lines) { if ($l.IsEntry) { $l.ProblemBrush = if ($l.ProblemTone) { Get-Brush $l.ProblemTone } else { $null } } }
+    foreach ($l in $script:Lines) { if ($l.IsEntry) { $l.ProblemBrush = if ($l.ProblemTone -eq 'Odd') { Get-Brush 'Warn' } elseif ($l.ProblemTone) { Get-Brush $l.ProblemTone } else { $null } } }
     if ($script:View) { $script:View.Refresh() }
     Update-State
 }
@@ -843,8 +895,10 @@ function Update-State {
     $parts = @("$($entries.Count) entr$(if ($entries.Count -eq 1) { 'y' } else { 'ies' }), $on switched on")
     if ($bad) { $parts += "$bad Windows can't use" }
     if ($warn) { $parts += "$warn doing nothing (name used earlier)" }
+    $odd = @($entries | Where-Object { $_.ProblemTone -eq 'Odd' }).Count
+    if ($odd) { $parts += "$odd to look at (could be a harmful program's)" }
     $ui.TxtSummary.Text = ($parts -join '  ·  ')
-    $ui.TxtSummary.Foreground = Get-Brush $(if ($bad) { 'Bad' } elseif ($warn) { 'Warn' } else { 'Soft' })
+    $ui.TxtSummary.Foreground = Get-Brush $(if ($bad) { 'Bad' } elseif ($warn -or $odd) { 'Warn' } else { 'Soft' })
     $ui.TxtSaved.Text = if ($script:Dirty) { 'Changes not saved yet' } else { 'Saved' }
     $ui.TxtSaved.Foreground = Get-Brush $(if ($script:Dirty) { 'Warn' } else { 'Good' })
     $ui.BtnSave.IsEnabled = $script:Dirty -and -not $script:Job
@@ -1142,6 +1196,70 @@ STYLES
 }
 #endregion EDITING
 
+#region CHECKING
+# ---------------------------------------------------------------------------
+#  Check entries: is each device on the network still there, and does each
+#  site still live at the address given? (In the background; the window stays usable.)
+# ---------------------------------------------------------------------------
+function Start-EntryCheck {
+    if ($script:CheckJob) { return }
+    $todo = @($script:Lines | Where-Object { $_.IsEntry -and $_.Enabled -and $_.ProblemTone -ne 'Bad' -and -not [HfeCore.Hosts]::IsBlock($_.Ip) })
+    foreach ($l in $script:Lines) { if ($l.IsEntry) { $l.CheckText = ''; $l.CheckBrush = $null } }
+    if (-not $todo.Count) { Set-Status 'Nothing to check: only switched-on entries that send a name to an address (not blocks) can be checked.'; return }
+    foreach ($l in $todo) { $l.CheckText = 'checking...'; $l.CheckBrush = Get-Brush 'Soft' }
+    $items = @($todo | ForEach-Object { [pscustomobject]@{ Ip = $_.Ip; Name = $_.NameList[0]; Local = [HfeCore.Hosts]::IsLocal($_.Ip) } })
+    $ps = [PowerShell]::Create()
+    [void]$ps.AddScript({
+        param($Items)
+        foreach ($it in $Items) {
+            if ($it.Local) {
+                $ok = $false
+                try { $ping = New-Object Net.NetworkInformation.Ping; foreach ($try in 1..2) { if ($ping.Send($it.Ip, 900).Status -eq 'Success') { $ok = $true; break } } } catch { $ok = $false }
+                [pscustomobject]@{ Ip = $it.Ip; Kind = 'Local'; Ok = $ok; Real = '' }
+            } else {
+                # What the internet's DNS says, without this PC's hosts file.
+                $real = @()
+                try { $real = @(Resolve-DnsName -Name $it.Name -Type $(if ($it.Ip.Contains('.')) { 'A' } else { 'AAAA' }) -DnsOnly -NoHostsFile -QuickTimeout -ErrorAction Stop | Where-Object { $_.IPAddress } | ForEach-Object { $_.IPAddress }) } catch { $real = @() }
+                [pscustomobject]@{ Ip = $it.Ip; Kind = 'Internet'; Ok = ($real -contains $it.Ip); Real = ($real | Select-Object -First 2) -join ', ' }
+            }
+        }
+    }).AddArgument($items)
+    $script:CheckJob = @{ PS = $ps; Async = $ps.BeginInvoke(); Lines = $todo }
+    $script:UI.BtnCheck.IsEnabled = $false
+    Set-Status "Checking $($todo.Count) entr$(if ($todo.Count -eq 1) { 'y' } else { 'ies' })..."
+    $script:CheckTimer.Start()
+}
+
+function Update-EntryCheck {
+    $j = $script:CheckJob
+    if (-not $j -or -not $j.Async.IsCompleted) { return }
+    $script:CheckTimer.Stop()
+    $script:CheckJob = $null
+    $script:UI.BtnCheck.IsEnabled = $true
+    $results = @()
+    try { $results = @($j.PS.EndInvoke($j.Async)) } catch { Write-AppLog "Check entries: $($_.Exception.Message)" } finally { $j.PS.Dispose() }
+    $gone = 0; $moved = 0; $fine = 0
+    for ($i = 0; $i -lt $j.Lines.Count; $i++) {
+        $l = $j.Lines[$i]; $r = if ($i -lt $results.Count) { $results[$i] } else { $null }
+        if (-not $r) { $l.CheckText = ''; continue }
+        if ($r.Kind -eq 'Local') {
+            if ($r.Ok) { $l.CheckText = 'Answers on the network'; $l.CheckBrush = Get-Brush 'Good'; $fine++ }
+            else { $l.CheckText = 'No answer: switched off, or no longer there?'; $l.CheckBrush = Get-Brush 'Warn'; $gone++ }
+        } elseif (-not $r.Real) {
+            $l.CheckText = 'Not known on the internet (fine for your own names)'; $l.CheckBrush = Get-Brush 'Soft'; $fine++
+        } elseif ($r.Ok) {
+            $l.CheckText = 'Same as the internet: not needed?'; $l.CheckBrush = Get-Brush 'Soft'; $fine++
+        } else {
+            $l.CheckText = "The internet says $($r.Real)"; $l.CheckBrush = Get-Brush 'Warn'; $moved++
+        }
+    }
+    $parts = @()
+    if ($gone) { $parts += "$gone device$(if ($gone -ne 1) { 's' }) didn't answer" }
+    if ($moved) { $parts += "$moved site$(if ($moved -ne 1) { 's' }) sent somewhere other than the internet's address" }
+    Set-Status $(if ($parts.Count) { 'Checked: ' + ($parts -join ', ') + '. Remove or untick any that shouldn''t be there.' } else { 'Checked: nothing looks out of date.' }) $(if ($parts.Count) { 'Warn' } else { 'Good' })
+}
+#endregion CHECKING
+
 #region BACKUPS
 function Show-Backups {
     $ui = $script:UI
@@ -1254,6 +1372,7 @@ STYLES
             <Button x:Name="BtnBlock" Content="Block sites..." Style="{StaticResource Small}"/>
             <Button x:Name="BtnEdit" Content="Edit" Style="{StaticResource Small}"/>
             <Button x:Name="BtnRemove" Content="Remove" Style="{StaticResource Small}"/>
+            <Button x:Name="BtnCheck" Content="Check entries" Style="{StaticResource Small}" ToolTip="Ping the devices on your network and ask the internet for each site's real address"/>
             <Button x:Name="BtnReload" Content="Read again" Style="{StaticResource Small}" Margin="0" ToolTip="Read the hosts file again (after something else changed it)"/>
           </StackPanel>
           <Grid Width="260" HorizontalAlignment="Left" VerticalAlignment="Center">
@@ -1275,6 +1394,7 @@ STYLES
                   <TextBlock x:Name="IpText" DockPanel.Dock="Left" Text="{Binding Ip}" FontFamily="Consolas" FontSize="14" Width="180" VerticalAlignment="Top" Margin="0,2,10,0" TextTrimming="CharacterEllipsis"/>
                   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="12,3,4,0">
                     <TextBlock x:Name="ProblemText" Text="{Binding Problem}" Foreground="{Binding ProblemBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,0,12,0"/>
+                    <TextBlock Text="{Binding CheckText}" Foreground="{Binding CheckBrush}" FontSize="12" Margin="0,0,12,0"/>
                     <TextBlock Text="{Binding LineText}" Foreground="{Soft}" FontSize="11" VerticalAlignment="Center" ToolTip="Where it is in the file (see As text)"/>
                   </StackPanel>
                   <StackPanel x:Name="NameStack">
@@ -1390,7 +1510,7 @@ try {
     if ($icon) { $window.Icon = $icon }
     $ui = @{}
     foreach ($n in 'ImgLogo', 'TxtPath', 'TxtSaved', 'BtnUndo', 'BtnSave', 'TabEntries', 'TabText', 'TabBackups', 'BtnLook', 'BtnHelp', 'BtnAbout', 'TxtStatus', 'Progress',
-                   'PageEntries', 'BtnAdd', 'BtnBlock', 'BtnEdit', 'BtnRemove', 'BtnReload', 'TxtFind', 'TxtFindHint', 'TxtSummary', 'TxtNoEntries', 'LstEntries',
+                   'PageEntries', 'BtnAdd', 'BtnBlock', 'BtnEdit', 'BtnRemove', 'BtnCheck', 'BtnReload', 'TxtFind', 'TxtFindHint', 'TxtSummary', 'TxtNoEntries', 'LstEntries',
                    'PageText', 'TxtRaw', 'PageBackups', 'BtnOriginal', 'BtnBackupFolder', 'BtnDeleteBackup', 'TxtNoBackups', 'LstBackups', 'BtnUseBackup', 'TxtBackup') { $ui[$n] = $window.FindName($n) }
     $script:UI = $ui
     $ui.ImgLogo.Source = Get-AssetImage 'Hosts-File-Editor.png'
@@ -1399,6 +1519,9 @@ try {
     $script:JobTimer = New-Object Windows.Threading.DispatcherTimer
     $script:JobTimer.Interval = [TimeSpan]::FromMilliseconds(400)
     $script:JobTimer.Add_Tick({ Update-Job })
+    $script:CheckTimer = New-Object Windows.Threading.DispatcherTimer
+    $script:CheckTimer.Interval = [TimeSpan]::FromMilliseconds(300)
+    $script:CheckTimer.Add_Tick({ Invoke-Safely { Update-EntryCheck } })
 
     # The list shows entries only (notes and blank lines stay in the file), filtered by Find.
     $ui.LstEntries.ItemsSource = $script:Lines
@@ -1436,6 +1559,7 @@ try {
     $ui.BtnBlock.Add_Click({ Invoke-Safely { Show-BlockSites } })
     $ui.BtnEdit.Add_Click({ Invoke-Safely { if ($ui.LstEntries.SelectedItem) { Show-EntryEditor $ui.LstEntries.SelectedItem } } })
     $ui.BtnRemove.Add_Click({ Invoke-Safely { Remove-Entries } })
+    $ui.BtnCheck.Add_Click({ Invoke-Safely { Start-EntryCheck } })
     $ui.BtnReload.Add_Click({ Invoke-Safely { if ($script:Dirty) { Undo-Changes } else { Read-HostsFile; Set-Status 'The hosts file was read again.' } } })
     $ui.LstEntries.Add_SelectionChanged({ Update-State })
     $ui.LstEntries.Add_MouseDoubleClick({ param($s, $e)
