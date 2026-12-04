@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.01] - 2026-12-04
+
+### Changed
+- Help names Read again, Open folder and Delete backup.
+
 ## [1.00] - 2026-11-30
 First release.
 

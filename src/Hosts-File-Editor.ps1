@@ -26,7 +26,7 @@ $ErrorActionPreference = 'Stop'
 # The version lives here and in CHANGELOG.md; Build.cmd stops if they disagree.
 # Two-digit minor: 1.00, 1.01 ... 1.10. The release folder is "Hosts File Editor v<version>".
 $script:AppName     = 'Hosts File Editor'
-$script:AppVersion  = '1.00'
+$script:AppVersion  = '1.01'
 $script:Description = 'PowerShell/WPF tool for editing the Windows hosts file'
 $script:Copyright   = 'Copyright (c) 2026 Jason Rhodes'
 $script:RepoUrl     = 'https://github.com/jason4bury/Hosts-File-Editor'
@@ -564,11 +564,11 @@ The As text tab shows the whole file, comments and all, for editing by hand. Lin
 
 SAVING
 Nothing changes in Windows until you press Save. Changing the hosts file needs administrator rights, so Windows asks for permission each time. Before saving, a copy of the file as it was is kept on the Backups tab, then the DNS cache is cleared so the change is used straight away (a browser that's open may need closing and opening again).
-Undo changes goes back to the file as it is now, throwing away changes that aren't saved.
+Undo changes goes back to the file as it is now, throwing away changes that aren't saved. Read again reads the hosts file again, after another program has changed it.
 Some security programs (Windows Security among them) don't let the hosts file send Microsoft's own sites elsewhere, and undo it: that's them, not this app.
 
 BACKUPS
-Every save keeps the file as it was before. Pick a backup to see it; Use this backup puts it in the editor, and Save makes it the hosts file again. Windows' original puts in the short file a new Windows starts with. The last 50 backups are kept.
+Every save keeps the file as it was before. Pick a backup to see it; Use this backup puts it in the editor, and Save makes it the hosts file again. Windows' original puts in the short file a new Windows starts with. Open folder shows the backups in File Explorer, and Delete backup sends the picked one to the Recycle Bin. The last 50 backups are kept.
 Backups are kept on this PC at first. Change... (under Backups) moves them somewhere that survives a fresh Windows, such as another drive, a NAS or a USB stick; it offers to move the backups already kept too. If that folder can't be reached when you save (a NAS that's off), the backup is kept on this PC instead and you're told.
 
 LOOK
