@@ -6,13 +6,13 @@
 
 View and edit the Windows hosts file safely: switch entries on and off, block sites, backups.
 
-![Version](https://img.shields.io/badge/version-v1.04-blue) ![Platform](https://img.shields.io/badge/platform-Windows-0078D6) ![PowerShell](https://img.shields.io/badge/PowerShell-5.1-5391FE) ![Licence](https://img.shields.io/badge/licence-MIT-green) ![Last commit](https://img.shields.io/github/last-commit/jason4bury/Hosts-File-Editor)
+![Version](https://img.shields.io/badge/version-v1.05-blue) ![Platform](https://img.shields.io/badge/platform-Windows-0078D6) ![PowerShell](https://img.shields.io/badge/PowerShell-5.1-5391FE) ![Licence](https://img.shields.io/badge/licence-MIT-green) ![Last commit](https://img.shields.io/github/last-commit/jason4bury/Hosts-File-Editor)
 
 ## ✨ Features
 
 Hosts File Editor is a PowerShell/WPF tool that shows the Windows hosts file as a list you can work with, instead of a text file you have to open in Notepad as administrator.
 
-- **Entries list**: each address with its site names and note. A tick box switches an entry on or off (off keeps it in the file with a `#` in front). Find shows only the entries with the words you type.
+- **Entries list**: each address with its site names and note. A tick box switches an entry on or off (off keeps it in the file with a `#` in front). Find (with a Clear button) shows only the entries with the words you type.
 - **Add, edit and remove** entries, with quick buttons for *Block (0.0.0.0)* and *This PC (127.0.0.1)*.
 - **Block sites...**: paste a list of sites or whole web addresses; each is sent to `0.0.0.0`, with the `www.` version too if you like. Sites already blocked aren't added twice.
 - **Problems marked**: addresses that aren't IP addresses and names that can't be site names in red; a name that an earlier entry already sends somewhere (so the later one does nothing) in amber.
@@ -39,7 +39,7 @@ Blocking several sites at once:
 
 ## 📦 Installation
 
-1. Download `Hosts-File-Editor-v1.04.zip` from the [latest release](../../releases/latest) and unzip it wherever you like to keep it.
+1. Download `Hosts-File-Editor-v1.05.zip` from the [latest release](../../releases/latest) and unzip it wherever you like to keep it.
 2. Double-click **Hosts File Editor.cmd** in the unzipped folder. It makes a **Hosts File Editor** shortcut there and in the Start menu, and starts the tool. From then on, use the shortcut, the Start menu or a pinned taskbar button.
 
 Nothing is installed and no Windows settings are changed. The shortcut runs the script with PowerShell's execution policy bypassed for that run only.

@@ -26,7 +26,7 @@ $ErrorActionPreference = 'Stop'
 # The version lives here and in CHANGELOG.md; Build.cmd stops if they disagree.
 # Two-digit minor: 1.00, 1.01 ... 1.10. The release folder is "Hosts File Editor v<version>".
 $script:AppName     = 'Hosts File Editor'
-$script:AppVersion  = '1.04'
+$script:AppVersion  = '1.05'
 $script:Description = 'PowerShell/WPF tool for editing the Windows hosts file'
 $script:Copyright   = 'Copyright (c) 2026 Jason Rhodes'
 $script:RepoUrl     = 'https://github.com/jason4bury/Hosts-File-Editor'
@@ -698,7 +698,7 @@ Hosts File Editor shows the Windows hosts file as a list you can work with, inst
 
 ENTRIES
 Each entry is an address (an IP address) and the site names that go to it, with an optional note. The tick box switches an entry on or off: an entry that's off stays in the file with a # in front, so Windows ignores it until you switch it back on.
-Add entry makes a new one. Edit (or double-click) changes one, and Remove takes away the ones you've picked. In the entry window, Block (0.0.0.0) fills in the address that stops a site loading, and This PC (127.0.0.1) fills in the address of this PC. Find shows only the entries with all the words you type.
+Add entry makes a new one. Edit (or double-click) changes one, and Remove takes away the ones you've picked. In the entry window, Block (0.0.0.0) fills in the address that stops a site loading, and This PC (127.0.0.1) fills in the address of this PC. Find shows only the entries with all the words you type. Clear (or Esc) empties it.
 Block sites... adds several sites at once, each sent to 0.0.0.0 so it can't load (with the www. version as well, if you like). Type or paste the sites one to a line; whole web addresses are fine, the site name is taken from them.
 
 PROBLEMS
@@ -1680,13 +1680,16 @@ STYLES
             <Button x:Name="BtnCheck" Content="Check entries" Style="{StaticResource Small}" ToolTip="Ping the devices on your network and ask the internet for each site's real address"/>
             <Button x:Name="BtnReload" Content="Read again" Style="{StaticResource Small}" Margin="0" ToolTip="Read the hosts file again (after something else changed it)"/>
           </StackPanel>
-          <Grid Width="260" HorizontalAlignment="Left" VerticalAlignment="Center">
-            <TextBox x:Name="TxtFind" Height="32" ToolTip="Show only entries with these words (site, address or note)"/>
-            <StackPanel x:Name="TxtFindHint" Orientation="Horizontal" Margin="11,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
-              <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="{Soft}" VerticalAlignment="Center" Margin="0,1,8,0"/>
-              <TextBlock Text="Find an entry" Foreground="{Soft}" VerticalAlignment="Center"/>
-            </StackPanel>
-          </Grid>
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
+            <Grid Width="260">
+              <TextBox x:Name="TxtFind" Height="32" ToolTip="Show only entries with these words (site, address or note)"/>
+              <StackPanel x:Name="TxtFindHint" Orientation="Horizontal" Margin="11,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
+                <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="{Soft}" VerticalAlignment="Center" Margin="0,1,8,0"/>
+                <TextBlock Text="Find an entry" Foreground="{Soft}" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Grid>
+            <Button x:Name="BtnClearFind" Content="Clear" Style="{StaticResource Small}" Height="32" Margin="8,0,0,0" IsEnabled="False" ToolTip="Empty the Find box"/>
+          </StackPanel>
         </DockPanel>
         <TextBlock x:Name="TxtSummary" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="2,0,0,8"/>
         <Border x:Name="CheckPanel" DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="14,10" Margin="0,0,0,10" Visibility="Collapsed">
@@ -1828,7 +1831,7 @@ try {
     if ($icon) { $window.Icon = $icon }
     $ui = @{}
     foreach ($n in 'ImgLogo', 'TxtPath', 'TxtSaved', 'BtnUndo', 'BtnSave', 'TabEntries', 'TabText', 'TabBackups', 'BtnLook', 'BtnHelp', 'BtnAbout', 'TxtStatus', 'Progress',
-                   'PageEntries', 'BtnAdd', 'BtnBlock', 'BtnEdit', 'BtnRemove', 'BtnCheck', 'BtnReload', 'CheckPanel', 'CheckLabel', 'CheckBar', 'BtnStopCheck', 'TxtFind', 'TxtFindHint', 'TxtSummary', 'TxtNoEntries', 'LstEntries',
+                   'PageEntries', 'BtnAdd', 'BtnBlock', 'BtnEdit', 'BtnRemove', 'BtnCheck', 'BtnReload', 'CheckPanel', 'CheckLabel', 'CheckBar', 'BtnStopCheck', 'TxtFind', 'TxtFindHint', 'BtnClearFind', 'TxtSummary', 'TxtNoEntries', 'LstEntries',
                    'PageText', 'TxtRaw', 'PageBackups', 'BtnOriginal', 'BtnBackupFolder', 'BtnChangeBackupDir', 'TxtBackupDir', 'BtnDeleteBackup', 'TxtNoBackups', 'LstBackups', 'BtnUseBackup', 'TxtBackup') { $ui[$n] = $window.FindName($n) }
     $script:UI = $ui
     $ui.ImgLogo.Source = Get-AssetImage 'Hosts-File-Editor.png'
@@ -1872,7 +1875,9 @@ try {
 
     $ui.BtnSave.Add_Click({ Invoke-Safely { Save-Hosts } })
     $ui.BtnUndo.Add_Click({ Invoke-Safely { Undo-Changes } })
-    $ui.TxtFind.Add_TextChanged({ $ui.TxtFindHint.Visibility = if ($ui.TxtFind.Text) { 'Collapsed' } else { 'Visible' }; $script:View.Refresh() })
+    $ui.TxtFind.Add_TextChanged({ $ui.TxtFindHint.Visibility = if ($ui.TxtFind.Text) { 'Collapsed' } else { 'Visible' }; $ui.BtnClearFind.IsEnabled = [bool]$ui.TxtFind.Text; $script:View.Refresh() })
+    $ui.BtnClearFind.Add_Click({ $ui.TxtFind.Clear(); [void]$ui.TxtFind.Focus() })
+    $ui.TxtFind.Add_PreviewKeyDown({ param($s, $e) if ($e.Key -eq 'Escape' -and $ui.TxtFind.Text) { $e.Handled = $true; $ui.TxtFind.Clear() } })
     $ui.BtnAdd.Add_Click({ Invoke-Safely { Show-EntryEditor } })
     $ui.BtnBlock.Add_Click({ Invoke-Safely { Show-BlockSites } })
     $ui.BtnEdit.Add_Click({ Invoke-Safely { if ($ui.LstEntries.SelectedItem) { Show-EntryEditor $ui.LstEntries.SelectedItem } } })
