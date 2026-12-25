@@ -26,7 +26,7 @@ $ErrorActionPreference = 'Stop'
 # The version lives here and in CHANGELOG.md; Build.cmd stops if they disagree.
 # Two-digit minor: 1.00, 1.01 ... 1.10. The release folder is "Hosts File Editor v<version>".
 $script:AppName     = 'Hosts File Editor'
-$script:AppVersion  = '1.03'
+$script:AppVersion  = '1.04'
 $script:Description = 'PowerShell/WPF tool for editing the Windows hosts file'
 $script:Copyright   = 'Copyright (c) 2026 Jason Rhodes'
 $script:RepoUrl     = 'https://github.com/jason4bury/Hosts-File-Editor'
@@ -698,7 +698,7 @@ Hosts File Editor shows the Windows hosts file as a list you can work with, inst
 
 ENTRIES
 Each entry is an address (an IP address) and the site names that go to it, with an optional note. The tick box switches an entry on or off: an entry that's off stays in the file with a # in front, so Windows ignores it until you switch it back on.
-Add entry makes a new one. Edit (or double-click) changes one, and Remove takes away the ones you've picked. Find shows only the entries with all the words you type.
+Add entry makes a new one. Edit (or double-click) changes one, and Remove takes away the ones you've picked. In the entry window, Block (0.0.0.0) fills in the address that stops a site loading, and This PC (127.0.0.1) fills in the address of this PC. Find shows only the entries with all the words you type.
 Block sites... adds several sites at once, each sent to 0.0.0.0 so it can't load (with the www. version as well, if you like). Type or paste the sites one to a line; whole web addresses are fine, the site name is taken from them.
 
 PROBLEMS

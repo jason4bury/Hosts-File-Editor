@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.04] - 2026-12-25
+
+### Changed
+- **Help** now names every button: Block (0.0.0.0) and This PC (127.0.0.1) in the entry window.
+
 ## [1.03] - 2026-12-13
 
 ### Changed
