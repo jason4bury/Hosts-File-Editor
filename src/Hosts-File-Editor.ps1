@@ -26,7 +26,7 @@ $ErrorActionPreference = 'Stop'
 # The version lives here and in CHANGELOG.md; Build.cmd stops if they disagree.
 # Two-digit minor: 1.00, 1.01 ... 1.10. The release folder is "Hosts File Editor v<version>".
 $script:AppName     = 'Hosts File Editor'
-$script:AppVersion  = '1.05'
+$script:AppVersion  = '1.06'
 $script:Description = 'PowerShell/WPF tool for editing the Windows hosts file'
 $script:Copyright   = 'Copyright (c) 2026 Jason Rhodes'
 $script:RepoUrl     = 'https://github.com/jason4bury/Hosts-File-Editor'
@@ -279,7 +279,7 @@ function Test-DarkLook {
         'Dark' { return $true }
         'System' {
             try { return ([int](Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' -Name AppsUseLightTheme -ErrorAction Stop).AppsUseLightTheme -eq 0) }
-            catch { return $false }
+            catch { return $false }  # no Windows look setting saved: use the light look
         }
         default { return $false }
     }
@@ -1111,7 +1111,7 @@ function Save-Hosts {
 }
 
 function Clear-DnsCacheHere {
-    try { $null = & ipconfig.exe /flushdns 2>&1; return ($LASTEXITCODE -eq 0) } catch { return $false }
+    try { $null = & ipconfig.exe /flushdns 2>&1; return ($LASTEXITCODE -eq 0) } catch { Write-AppLog "Couldn't clear the DNS cache: $($_.Exception.Message)"; return $false }
 }
 
 function Start-ElevatedSave([byte[]]$Bytes, [string]$Backup) {

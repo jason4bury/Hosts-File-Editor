@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.06] - 2026-12-26
+
+### Fixed
+- If the DNS cache can't be cleared after saving, the app now writes a line about it in its log instead of saying nothing.
+
 ## [1.05] - 2026-12-25
 
 ### Added
