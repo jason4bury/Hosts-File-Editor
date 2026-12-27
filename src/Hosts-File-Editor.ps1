@@ -26,7 +26,7 @@ $ErrorActionPreference = 'Stop'
 # The version lives here and in CHANGELOG.md; Build.cmd stops if they disagree.
 # Two-digit minor: 1.00, 1.01 ... 1.10. The release folder is "Hosts File Editor v<version>".
 $script:AppName     = 'Hosts File Editor'
-$script:AppVersion  = '1.07'
+$script:AppVersion  = '1.08'
 $script:Description = 'PowerShell/WPF tool for editing the Windows hosts file'
 $script:Copyright   = 'Copyright (c) 2026 Jason Rhodes'
 $script:RepoUrl     = 'https://github.com/jason4bury/Hosts-File-Editor'
@@ -693,64 +693,125 @@ function Show-About {
 #  Help
 # ---------------------------------------------------------------------------
 $script:HelpText = @'
-WHAT IT DOES
-Hosts File Editor shows the Windows hosts file as a list you can work with, instead of a text file you have to open in Notepad as administrator. The hosts file tells Windows where to find a site name before it asks the internet: a line such as "192.168.1.20  nas" lets you use the name nas for a box on your own network, and "0.0.0.0  ads.example.com" stops that site loading at all.
-
-ENTRIES
+=== Getting started
+## What it does
+Hosts File Editor shows the Windows hosts file as a list you can work with, instead of a text file you have to open in Notepad as administrator.
+The hosts file tells Windows where to find a site name before it asks the internet: a line such as "192.168.1.20  nas" lets you use the name nas for a box on your own network, and "0.0.0.0  ads.example.com" stops that site loading at all.
+## Entries
 Each entry is an address (an IP address) and the site names that go to it, with an optional note. The tick box switches an entry on or off: an entry that's off stays in the file with a # in front, so Windows ignores it until you switch it back on.
-Add entry makes a new one. Edit (or double-click) changes one, and Remove takes away the ones you've picked. In the entry window, Block (0.0.0.0) fills in the address that stops a site loading, and This PC (127.0.0.1) fills in the address of this PC. Find shows only the entries with all the words you type. Clear (or Esc) empties it.
-Block sites... adds several sites at once, each sent to 0.0.0.0 so it can't load (with the www. version as well, if you like). Type or paste the sites one to a line; whole web addresses are fine, the site name is taken from them.
+- Add entry makes a new one. Edit (or double-click) changes one, and Remove takes away the ones you've picked.
+- In the entry window, Block (0.0.0.0) fills in the address that stops a site loading, and This PC (127.0.0.1) fills in the address of this PC.
+- Find shows only the entries with all the words you type. Clear (or Esc) empties it.
+- Block sites... adds several sites at once, each sent to 0.0.0.0 so it can't load (with the www. version as well, if you like). Type or paste the sites one to a line; whole web addresses are fine, the site name is taken from them.
+## As text
+The As text tab shows the whole file, comments and all, for editing by hand. Lines starting with # are notes (or entries that are switched off). Changes made there show in the list when you go back to Entries, and the other way round.
 
-PROBLEMS
-Entries that Windows can't use are marked in red: an address that isn't an IP address, or a name with spaces or other characters a site name can't have. A name that's on two entries that are both switched on is marked in amber: Windows uses the first one, so the other does nothing.
-Also marked in amber: entries that look like a harmful program's work. Those send a well-known site (Google, Microsoft, PayPal, a bank-style site and so on) to an address other than its own, which is how fake copies of sites are made, or block Windows Update or a security company's site, so the PC can't get updates or help. If you didn't add one of those, remove it, and run a virus scan.
-
-CHECK ENTRIES
+=== Checking
+## Problems
+- Entries that Windows can't use are marked in red: an address that isn't an IP address, or a name with spaces or other characters a site name can't have.
+- A name that's on two entries that are both switched on is marked in amber: Windows uses the first one, so the other does nothing.
+- Also marked in amber: entries that look like a harmful program's work. Those send a well-known site (Google, Microsoft, PayPal, a bank-style site and so on) to an address other than its own, which is how fake copies of sites are made, or block Windows Update or a security company's site, so the PC can't get updates or help. If you didn't add one of those, remove it, and run a virus scan.
+## Check entries
 Check entries looks at whether each switched-on entry should still be there. A bar shows how far it has got, results appear beside each entry as they come in, and Stop ends it early:
 - An address on your own network (192.168..., 10..., 172.16-31...) is pinged. "Answers on the network" (green) means the device is there; "No answer" (amber) means it's switched off, or the entry is left over from a device you no longer have.
 - A site on the internet is looked up the normal way, without the hosts file. "The internet says ..." (amber) means the site now lives somewhere else, so the entry may be out of date. "Same as the internet" means the entry does nothing new and could go.
 - An entry that belongs to a program is matched with Windows' list of installed programs. Programs often add entries (Docker adds its own names, and some block their makers' sites); a note above them such as "# Added by Docker Desktop" or a site such as adobe.com shows which program. "For Docker (installed)" (green) means it's still needed; "which isn't installed: still needed?" (amber) means the program has gone, so the entry is probably left over.
 Blocks (0.0.0.0) aren't pinged or looked up: they're meant to send a site nowhere. They are matched with programs, though.
 
-AS TEXT
-The As text tab shows the whole file, comments and all, for editing by hand. Lines starting with # are notes (or entries that are switched off). Changes made there show in the list when you go back to Entries, and the other way round.
-
-SAVING
+=== Saving and backups
+## Saving
 Nothing changes in Windows until you press Save. Changing the hosts file needs administrator rights, so Windows asks for permission each time. Before saving, a copy of the file as it was is kept on the Backups tab, then the DNS cache is cleared so the change is used straight away (a browser that's open may need closing and opening again).
-Undo changes goes back to the file as it is now, throwing away changes that aren't saved. Read again reads the hosts file again, after another program has changed it.
+- Undo changes goes back to the file as it is now, throwing away changes that aren't saved.
+- Read again reads the hosts file again, after another program has changed it.
 Some security programs (Windows Security among them) don't let the hosts file send Microsoft's own sites elsewhere, and undo it: that's them, not this app.
-
-BACKUPS
-Every save keeps the file as it was before. Pick a backup to see it; Use this backup puts it in the editor, and Save makes it the hosts file again. Windows' original puts in the short file a new Windows starts with. Open folder shows the backups in File Explorer, and Delete backup sends the picked one to the Recycle Bin. The last 50 backups are kept.
+## Backups
+Every save keeps the file as it was before.
+- Pick a backup to see it; Use this backup puts it in the editor, and Save makes it the hosts file again.
+- Windows' original puts in the short file a new Windows starts with.
+- Open folder shows the backups in File Explorer, and Delete backup sends the picked one to the Recycle Bin.
+- The last 50 backups are kept.
+## Where backups are kept
 Backups are kept on this PC at first. Change... (under Backups) moves them somewhere that survives a fresh Windows, such as another drive, a NAS or a USB stick; it offers to move the backups already kept too. If that folder can't be reached when you save (a NAS that's off), the backup is kept on this PC instead and you're told.
 
-LOOK
+=== More
+## Look
 The Look button switches between Light, Dark and the same as Windows, from the next start.
 '@
 
 function Show-Help {
+    <# Help, one page per topic (buttons along the top). -Topic opens a page, such as More. #>
+    param([string]$Topic = 'Getting started', $Owner = $script:Window)
     $x = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Width="680" Height="620" ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
-        FontFamily="Segoe UI" FontSize="13.5" Background="{Card}" Foreground="{Ink}">
+        Width="1100" Height="880" ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
+        FontFamily="Segoe UI" FontSize="14.5" Background="{Card}" Foreground="{Ink}">
   <Window.Resources>
 STYLES
   </Window.Resources>
-  <DockPanel Margin="22,18,22,16">
+  <DockPanel Margin="24,18,24,16">
+    <WrapPanel x:Name="HelpTabs" DockPanel.Dock="Top" Margin="0,0,0,14"/>
     <Button x:Name="HelpClose" DockPanel.Dock="Bottom" Content="Close" HorizontalAlignment="Right" MinWidth="80" Margin="0,14,0,0" IsCancel="True" IsDefault="True"/>
-    <ScrollViewer VerticalScrollBarVisibility="Auto"><TextBlock x:Name="HelpText" TextWrapping="Wrap" LineHeight="21" Margin="0,0,10,0"/></ScrollViewer>
+    <Border BorderBrush="{Line}" BorderThickness="0,1,0,0" Padding="0,10,0,0">
+      <ScrollViewer x:Name="HelpScroll" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="HelpHost" Margin="0,0,14,0" MaxWidth="880" HorizontalAlignment="Left"/></ScrollViewer>
+    </Border>
   </DockPanel>
 </Window>
 '@.Replace('STYLES', $script:Styles)
-    $w = New-XamlWindow $x $script:Window
+    $w = New-XamlWindow $x $Owner
     $w.Title = "$script:AppName Help"
-    $tb = $w.FindName('HelpText')
+    $pages = [ordered]@{}
+    $name = ''
     foreach ($line in ($script:HelpText -split "`r?`n")) {
-        if ($tb.Inlines.Count) { $tb.Inlines.Add((New-Object Windows.Documents.LineBreak)) }
-        $run = New-Object Windows.Documents.Run $line
-        if ($line -cmatch '^[0-9. ]*[A-Z][A-Z ]+$') { $run.FontWeight = 'SemiBold'; $run.Foreground = Get-Brush 'Accent' }
-        $tb.Inlines.Add($run)
+        if ($line -match '^=== (.+)$') { $name = $Matches[1]; $pages[$name] = New-Object System.Collections.Generic.List[string]; continue }
+        if ($name) { $pages[$name].Add($line) }
     }
+    $state = @{ Window = $w; Pages = $pages; Host = $w.FindName('HelpHost'); Scroll = $w.FindName('HelpScroll'); Tabs = $w.FindName('HelpTabs'); Buttons = @{} }
+    $state.Show = {
+        param($st, [string]$Page)
+        $hostPanel = $st.Host
+        $hostPanel.Children.Clear()
+        foreach ($k in $st.Buttons.Keys) {
+            $b = $st.Buttons[$k]
+            if ($k -eq $Page) { $b.Style = $st.Window.FindResource('Accent') } else { $b.ClearValue([Windows.FrameworkElement]::StyleProperty) }
+        }
+        $title = New-Object Windows.Controls.TextBlock
+        $title.Text = $Page; $title.FontSize = 22; $title.FontWeight = 'SemiBold'; $title.Margin = '0,0,0,4'
+        [void]$hostPanel.Children.Add($title)
+        foreach ($line in $st.Pages[$Page]) {
+            if (-not $line.Trim()) { continue }
+            $tb = New-Object Windows.Controls.TextBlock
+            $tb.TextWrapping = 'Wrap'; $tb.LineHeight = 22
+            if ($line -match '^## (.+)$') {
+                $tb.Text = $Matches[1]; $tb.FontWeight = 'SemiBold'; $tb.FontSize = 16; $tb.Foreground = Get-Brush 'Accent'; $tb.Margin = '0,16,0,6'
+                [void]$hostPanel.Children.Add($tb); continue
+            }
+            $mark = ''
+            if ($line -match '^(\d+)\. (.+)$') { $mark = "$($Matches[1])."; $line = $Matches[2] }
+            elseif ($line -match '^- (.+)$') { $mark = [string][char]0x2022; $line = $Matches[1] }
+            if ($mark) {
+                $row = New-Object Windows.Controls.DockPanel
+                $row.Margin = '6,2,0,4'
+                $m = New-Object Windows.Controls.TextBlock
+                $m.Text = $mark; $m.Width = 26; $m.Foreground = Get-Brush 'Accent'; $m.FontWeight = 'SemiBold'; $m.LineHeight = 22
+                [Windows.Controls.DockPanel]::SetDock($m, 'Left')
+                $tb.Text = $line
+                [void]$row.Children.Add($m); [void]$row.Children.Add($tb)
+                [void]$hostPanel.Children.Add($row); continue
+            }
+            $tb.Text = $line; $tb.Margin = '0,0,0,6'
+            [void]$hostPanel.Children.Add($tb)
+        }
+        $st.Scroll.ScrollToTop()
+    }
+    foreach ($p in $pages.Keys) {
+        $b = New-Object Windows.Controls.Button
+        $b.Content = $p; $b.Margin = '0,0,8,8'; $b.MinWidth = 90; $b.Tag = @{ St = $state; Page = $p }
+        $b.Add_Click({ & $this.Tag.St.Show $this.Tag.St $this.Tag.Page })
+        $state.Buttons[$p] = $b
+        [void]$state.Tabs.Children.Add($b)
+    }
+    if (-not $pages.Contains($Topic)) { $Topic = @($pages.Keys)[0] }
+    & $state.Show $state $Topic
     $w.FindName('HelpClose').Add_Click({ [Windows.Window]::GetWindow($this).Close() })
     [void]$w.ShowDialog()
 }
