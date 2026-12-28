@@ -39,7 +39,7 @@ Blocking several sites at once:
 
 ## 📦 Installation
 
-1. Download `Hosts-File-Editor-v1.07.zip` from the [latest release](../../releases/latest) and unzip it wherever you like to keep it.
+1. Download `Hosts-File-Editor-v1.08.zip` from the [latest release](../../releases/latest) and unzip it wherever you like to keep it.
 2. Double-click **Hosts File Editor.cmd** in the unzipped folder. It makes a **Hosts File Editor** shortcut there and in the Start menu, and starts the tool. From then on, use the shortcut, the Start menu or a pinned taskbar button.
 
 Nothing is installed and no Windows settings are changed. The shortcut runs the script with PowerShell's execution policy bypassed for that run only.
